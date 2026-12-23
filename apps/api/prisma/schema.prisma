@@ -1,0 +1,196 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Role {
+  OWNER
+  EMPLOYEE
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  DONE
+  NO_SHOW
+  CANCELED
+}
+
+enum TimeOffKind {
+  DAY_OFF
+  BLOCK
+}
+
+enum AuditAction {
+  CREATED
+  RESCHEDULED
+  STATUS_CHANGED
+  CANCELED
+}
+
+model User {
+  id             Int      @id @default(autoincrement())
+  name           String   @db.VarChar(80)
+  email          String   @unique @db.VarChar(190)
+  passwordHash   String   @map("password_hash") @db.VarChar(255)
+  role           Role
+  /// Funcionário enxerga só a agenda deste profissional.
+  professionalId Int?     @unique @map("professional_id")
+  active         Boolean  @default(true)
+  /// Conta pública de demonstração: não troca e-mail nem senha.
+  isDemo         Boolean  @default(false) @map("is_demo")
+  /// Sobe quando a senha muda ou o acesso é cortado, e derruba as sessões abertas.
+  sessionVersion Int      @default(0) @map("session_version")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  professional Professional? @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+model Professional {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(80)
+  specialty String   @default("") @db.VarChar(80)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user         User?
+  services     ProfessionalService[]
+  workingHours WorkingHours[]
+  timeOff      TimeOff[]
+  appointments Appointment[]
+
+  @@map("professionals")
+}
+
+model Service {
+  id              Int      @id @default(autoincrement())
+  name            String   @db.VarChar(80)
+  description     String   @default("") @db.VarChar(200)
+  durationMinutes Int      @map("duration_minutes") @db.SmallInt
+  /// Tempo para limpar e arrumar a cadeira depois do serviço.
+  cleanupMinutes  Int      @default(0) @map("cleanup_minutes") @db.SmallInt
+  priceCents      Int      @map("price_cents")
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  professionals ProfessionalService[]
+  appointments  Appointment[]
+
+  @@map("services")
+}
+
+model ProfessionalService {
+  professionalId Int @map("professional_id")
+  serviceId      Int @map("service_id")
+
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  service      Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([professionalId, serviceId])
+  @@map("professional_services")
+}
+
+/// Expediente em minutos do relógio local (540 = 9h). Dia sem linha é dia sem expediente.
+model WorkingHours {
+  id               Int  @id @default(autoincrement())
+  professionalId   Int  @map("professional_id")
+  /// 1 = segunda, 7 = domingo.
+  weekday          Int  @db.TinyInt
+  startMinute      Int  @map("start_minute") @db.SmallInt
+  endMinute        Int  @map("end_minute") @db.SmallInt
+  breakStartMinute Int? @map("break_start_minute") @db.SmallInt
+  breakEndMinute   Int? @map("break_end_minute") @db.SmallInt
+
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@unique([professionalId, weekday])
+  @@map("working_hours")
+}
+
+/// Folga (dias inteiros) ou bloqueio pontual, em UTC.
+model TimeOff {
+  id             Int         @id @default(autoincrement())
+  professionalId Int         @map("professional_id")
+  kind           TimeOffKind
+  startsAt       DateTime    @map("starts_at")
+  endsAt         DateTime    @map("ends_at")
+  reason         String      @default("") @db.VarChar(120)
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@index([professionalId, startsAt])
+  @@map("time_off")
+}
+
+model Appointment {
+  id              Int               @id @default(autoincrement())
+  /// Código curto que o cliente informa na barbearia.
+  code            String            @unique @db.Char(6)
+  professionalId  Int               @map("professional_id")
+  serviceId       Int               @map("service_id")
+  customerName    String            @map("customer_name") @db.VarChar(80)
+  /// Só dígitos, com 55 e DDD.
+  customerPhone   String            @map("customer_phone") @db.VarChar(13)
+  note            String            @default("") @db.VarChar(300)
+  startsAt        DateTime          @map("starts_at")
+  endsAt          DateTime          @map("ends_at")
+  /// Fim do serviço mais a limpeza. É até aqui que a agenda fica ocupada.
+  busyUntil       DateTime          @map("busy_until")
+  /// Preço do dia da reserva: mudar o serviço depois não altera o que foi combinado.
+  priceCents      Int               @map("price_cents")
+  status          AppointmentStatus @default(SCHEDULED)
+  /// O link de cancelamento só existe com o cliente. Aqui fica o hash.
+  cancelTokenHash String            @unique @map("cancel_token_hash") @db.Char(64)
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  service      Service      @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  auditLogs    AuditLog[]
+
+  @@index([professionalId, startsAt])
+  @@index([startsAt])
+  @@map("appointments")
+}
+
+model AuditLog {
+  id            Int         @id @default(autoincrement())
+  appointmentId Int         @map("appointment_id")
+  action        AuditAction
+  /// Vazio quando foi o próprio cliente, pela página pública.
+  actorId       Int?        @map("actor_id")
+  actorName     String      @map("actor_name") @db.VarChar(80)
+  details       Json
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  actor       User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([appointmentId])
+  @@map("audit_logs")
+}
+
+/// Uma linha só (id 1).
+model Settings {
+  id               Int      @id @default(1)
+  businessName     String   @map("business_name") @db.VarChar(80)
+  /// WhatsApp do negócio, só dígitos. Vazio: o link abre sem destinatário.
+  whatsapp         String   @default("") @db.VarChar(13)
+  minNoticeMinutes Int      @map("min_notice_minutes")
+  maxDaysAhead     Int      @map("max_days_ahead")
+  cancelLimitHours Int      @map("cancel_limit_hours")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
+}

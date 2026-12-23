@@ -1,0 +1,3 @@
+# As páginas pedem noindex. O buscador só enxerga esse pedido se puder entrar.
+User-agent: *
+Allow: /

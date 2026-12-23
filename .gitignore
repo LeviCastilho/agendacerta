@@ -1,0 +1,16 @@
+node_modules/
+dist/
+apps/api/src/generated/
+
+.env
+.env.*
+!.env.example
+
+*.log
+*.tsbuildinfo
+coverage/
+.vitest/
+.vite/
+.DS_Store
+.idea/
+.vscode/
