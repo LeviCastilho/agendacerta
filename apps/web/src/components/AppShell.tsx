@@ -126,7 +126,7 @@ function useSignOut() {
     try {
       await api("/auth/logout", { method: "POST" });
     } catch {
-      toast("Não deu para sair. Confira sua internet e tente de novo.");
+      toast("Não deu para sair. Confira sua internet e tente de novo.", { failed: true });
       return;
     }
     await navigate("/entrar");
