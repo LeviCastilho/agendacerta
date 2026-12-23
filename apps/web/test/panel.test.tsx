@@ -2,6 +2,7 @@ import type { Agenda, Appointment, AppointmentDetail } from "@agendacerta/api/co
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { Protected } from "../src/components/Guards";
 import AgendaPage from "../src/pages/AgendaPage";
 import LoginPage from "../src/pages/LoginPage";
 import { failure, mockApi, open, owner } from "./helpers";
@@ -111,6 +112,23 @@ describe("agenda", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Algo falhou aqui.");
     await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByRole("button", { name: /09:00 Cliente/ })).toBeTruthy();
+  });
+});
+
+describe("sessão", () => {
+  it("uma conferência que falha não derruba a tela em uso", async () => {
+    const calls = mockApi({
+      ...answers,
+      "PUT /appointments/9/status": { ...appointment, status: "CONFIRMED" },
+      "GET /auth/me": () => failure(500, { code: "INTERNAL", message: "Algo falhou aqui." }),
+    });
+    const children = [{ index: true, element: <AgendaPage /> }];
+    open([{ path: "/painel", element: <Protected />, children }], `${page}&agendamento=9`, owner);
+    await userEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
+    await screen.findByText("Agendamento atualizado");
+    expect(calls.some(({ path }) => path === "/auth/me")).toBe(true);
+    expect(screen.queryByText("Algo falhou aqui.")).toBeNull();
+    expect(screen.getByRole("button", { name: /09:00 Cliente/ })).toBeTruthy();
   });
 });
 

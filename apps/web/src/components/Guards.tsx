@@ -10,7 +10,8 @@ export function Protected() {
   const { pathname, search } = useLocation();
 
   if (session.isPending) return <Loading blocks={1} className="m-6 h-40" />;
-  if (session.error) {
+  // Com a pessoa já dentro, uma conferência que falhou não pode derrubar a tela em uso.
+  if (session.error && !session.data) {
     return (
       <main className="mx-auto max-w-2xl p-6">
         <ErrorState error={session.error} onRetry={() => void session.refetch()} />
