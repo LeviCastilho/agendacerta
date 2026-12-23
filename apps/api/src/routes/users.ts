@@ -15,6 +15,7 @@ const userSchema = z.object({
   active: z.boolean().default(true),
   password: v.newPassword.optional(),
 });
+const newUserSchema = userSchema.extend({ password: v.newPassword });
 
 const select = {
   id: true,
@@ -52,8 +53,7 @@ export function userRoutes(prisma: PrismaClient): Router {
   });
 
   router.post("/", async (req, res) => {
-    const { password, ...input } = v.parse(userSchema, req.body);
-    if (!password) throw invalidField("password", "Preencha a senha.");
+    const { password, ...input } = v.parse(newUserSchema, req.body);
     await assertEmailFree(prisma, input.email);
     const professionalId = await checkLink(input);
     const user = await prisma.user.create({

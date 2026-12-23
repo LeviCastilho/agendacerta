@@ -262,6 +262,11 @@ describe("usuários", () => {
     expect((await send("post", "/users", second)).status).toBe(422);
   });
 
+  it("acesso novo aponta de uma vez tudo o que falta", async () => {
+    const { body } = await send("post", "/users", { role: "OWNER" });
+    expect(Object.keys(body.error.fields)).toEqual(["name", "email", "password"]);
+  });
+
   it("o dono não tira o próprio acesso, e e-mail não se repete", async () => {
     const [me] = (await send("get", "/users")).body;
     const data = { name: "Dona Lia", email: me.email, role: "OWNER", active: false };
