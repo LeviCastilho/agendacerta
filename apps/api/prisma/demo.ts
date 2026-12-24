@@ -22,7 +22,7 @@ const BATCH = 1_000;
 export async function seedDemo(prisma: PrismaClient, now = new Date()): Promise<void> {
   await prisma.settings.upsert({ where: { id: 1 }, update: {}, create: demo.business });
   await createCatalog(prisma, now);
-  await createAccounts(prisma);
+  await createAccounts(prisma, now);
   await finishPastAppointments(prisma, now);
   await fillAgenda(prisma, now);
 }
@@ -92,7 +92,7 @@ async function createTimeOff(prisma: PrismaClient, now: Date) {
   });
 }
 
-async function createAccounts(prisma: PrismaClient) {
+async function createAccounts(prisma: PrismaClient, now: Date) {
   for (const { name, email, password, role, professional } of demo.accounts) {
     if (await prisma.user.findUnique({ where: { email } })) continue;
     const linked = professional
@@ -106,6 +106,7 @@ async function createAccounts(prisma: PrismaClient) {
         role,
         professionalId: linked?.id,
         isDemo: true,
+        createdAt: now,
         passwordHash: await hashPassword(password),
       },
     });
@@ -396,13 +397,16 @@ export function resetRefusal(nodeEnv: string | undefined, databaseUrl: string): 
   return null;
 }
 
-export async function resetDemo(prisma: PrismaClient): Promise<void> {
+export async function resetDemo(prisma: PrismaClient, now = new Date()): Promise<void> {
   // Ordem dos vínculos: quem aponta para outra tabela sai primeiro.
-  await prisma.auditLog.deleteMany();
-  await prisma.appointment.deleteMany();
-  await prisma.user.deleteMany();
-  await prisma.professional.deleteMany();
-  await prisma.service.deleteMany();
-  await prisma.settings.deleteMany();
-  await seedDemo(prisma);
+  // Em uma transação: se cair no meio, nada foi apagado e a próxima tentativa recomeça.
+  await prisma.$transaction([
+    prisma.auditLog.deleteMany(),
+    prisma.appointment.deleteMany(),
+    prisma.user.deleteMany(),
+    prisma.professional.deleteMany(),
+    prisma.service.deleteMany(),
+    prisma.settings.deleteMany(),
+  ]);
+  await seedDemo(prisma, now);
 }

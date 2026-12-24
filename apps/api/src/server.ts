@@ -20,7 +20,10 @@ async function start(): Promise<void> {
     );
   }
 
+  let refreshing: Promise<unknown> | undefined;
+
   const app = createApp({
+    busy: () => refreshing,
     prisma,
     jwtSecret: env.JWT_SECRET,
     webOrigin: env.WEB_ORIGIN,
@@ -36,11 +39,14 @@ async function start(): Promise<void> {
   });
 
   if (env.DEMO) {
-    const refresh = () =>
-      refreshDemo(env.DATABASE_URL).catch((error: unknown) =>
-        logger.error("Não foi possível atualizar a demonstração", { motivo: reason(error) }),
-      );
-    void refresh();
+    const refresh = () => {
+      refreshing = refreshDemo(env.DATABASE_URL)
+        .catch((error: unknown) =>
+          logger.error("Não foi possível atualizar a demonstração", { motivo: reason(error) }),
+        )
+        .finally(() => (refreshing = undefined));
+    };
+    refresh();
     setInterval(refresh, HOUR).unref();
   }
 

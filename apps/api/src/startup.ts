@@ -4,9 +4,10 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { seedDemo } from "../prisma/demo";
+import { resetDemo, seedDemo } from "../prisma/demo";
 import { createPrisma, type PrismaClient } from "./db";
 import { logger } from "./logger";
+import { localDate } from "./time";
 
 /** Pasta apps/api. Vale tanto para src/ quanto para dist/, que ficam no mesmo nível. */
 const apiDir = fileURLToPath(new URL("..", import.meta.url));
@@ -49,30 +50,37 @@ export async function pendingMigrations(prisma: PrismaClient): Promise<string[]>
   return all.filter((name) => !applied.has(name));
 }
 
+export type DemoRefresh = "reset" | "filled" | "skipped";
+
 /**
- * Completa a barbearia de demonstração até a data de hoje. Devolve false quando
- * não mexeu em nada.
+ * Mantém a demonstração publicada em dia. Na primeira vez de cada dia, apaga o
+ * que os visitantes deixaram e recria tudo. Nas outras, só completa o que falta.
  */
-export async function refreshDemo(databaseUrl: string): Promise<boolean> {
+export async function refreshDemo(databaseUrl: string, now = new Date()): Promise<DemoRefresh> {
   // Uma conexão só: a trava do MySQL pertence à conexão que a pediu.
   const prisma = createPrisma(databaseUrl, 1);
   try {
     // Dois processos podem ligar juntos durante uma publicação. O segundo desiste.
     const [lock] = await prisma.$queryRaw<{ ok: bigint | number | null }[]>`
       SELECT GET_LOCK(CONCAT(DATABASE(), '.demo'), 0) AS ok`;
-    if (Number(lock?.ok) !== 1) return false;
+    if (Number(lock?.ok) !== 1) return "skipped";
 
-    // As senhas de demonstração são públicas: nunca podem entrar no banco de um negócio real.
-    const [users, demoUsers] = [
-      await prisma.user.count(),
-      await prisma.user.count({ where: { isDemo: true } }),
-    ];
-    if (users > 0 && demoUsers === 0) {
-      logger.error("DEMO está ligado, mas este banco tem usuários reais. Nada foi criado.");
-      return false;
+    // Conta criada por visitante também é de demonstração. Uma que não seja indica um
+    // negócio real: nada pode ser apagado, nem receber contas de senha pública.
+    if ((await prisma.user.count({ where: { isDemo: false } })) > 0) {
+      logger.error("DEMO está ligado, mas este banco tem usuários reais. Nada foi alterado.");
+      return "skipped";
     }
-    await seedDemo(prisma);
-    return true;
+
+    // As contas de demonstração nascem junto com o resto, então a data delas é a da última limpeza.
+    const oldest = await prisma.user.findFirst({ orderBy: { createdAt: "asc" } });
+    if (oldest && localDate(oldest.createdAt) < localDate(now)) {
+      await resetDemo(prisma, now);
+      logger.info("Demonstração apagada e recriada");
+      return "reset";
+    }
+    await seedDemo(prisma, now);
+    return "filled";
   } finally {
     await prisma.$disconnect();
   }

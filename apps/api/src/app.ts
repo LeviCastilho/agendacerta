@@ -23,6 +23,8 @@ export type AppOptions = {
   trustProxy: number;
   /** Pasta do site gerado. Sem ela, a aplicação responde só a API. */
   webDir?: string;
+  /** Enquanto a demonstração é recriada, a API espera em vez de mostrar a agenda pela metade. */
+  busy?: () => Promise<unknown> | undefined;
   /** Os testes param o relógio para conferir prazos. */
   now?: () => Date;
   limits?: PublicLimits;
@@ -47,6 +49,10 @@ export function createApp(options: AppOptions): express.Express {
     app.use((req, res, next) => (/^\/api(\/|$)/.test(req.path) ? next() : web(req, res, next)));
   }
 
+  app.use("/api", async (_req, _res, next) => {
+    await options.busy?.();
+    next();
+  });
   app.use("/api/public", publicRoutes(prisma, now, limits));
   app.use("/api", authRoutes(prisma, session));
 

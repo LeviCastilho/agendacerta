@@ -108,7 +108,7 @@ Os testes da API usam um banco próprio (`agendacerta_test`) e nunca encostam no
 | `API_PORT`            | Porta da API                               | `4002`      |
 | `TRUST_PROXY`         | Quantos proxies existem na frente da API   | `0`         |
 | `MIGRATE_ON_START`    | Com `true`, cria as tabelas ao iniciar     | desligado   |
-| `DEMO`                | Com `true`, mantém a demonstração em dia   | desligado   |
+| `DEMO`                | Com `true`, recria a demonstração todo dia | desligado   |
 | `PORT`                | Porta dada pela hospedagem                 | `API_PORT`  |
 | `SHADOW_DATABASE_URL` | Banco auxiliar para criar migrations novas | só em dev   |
 
@@ -186,7 +186,7 @@ DEMO=true                # só na demonstração
 ```
 
 - **`MIGRATE_ON_START`** existe para hospedagem sem terminal. Com terminal, dá para deixar desligado e rodar `npm run db:migrate`.
-- **`DEMO`** monta a barbearia fictícia e completa a agenda a cada dia, sem tarefa agendada. As senhas dela são públicas, então ele se recusa a mexer em um banco que já tenha usuários reais.
+- **`DEMO`** monta a barbearia fictícia e, na primeira atividade de cada dia, **apaga tudo e recria**. Assim, o que um visitante escreveu some no dia seguinte, sem tarefa agendada. Se existir um único usuário que não seja de demonstração, ele não mexe em nada. Nunca ligue no banco de um negócio real.
 - **Senha do banco:** símbolos como `@`, `#` e `/` precisam ser codificados na `DATABASE_URL`. Uma senha longa só com letras e números evita o problema.
 - As ferramentas de build ficam em `dependencies` de propósito: há hospedagem que não instala `devDependencies`.
 
