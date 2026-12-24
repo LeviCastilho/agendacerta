@@ -12,6 +12,9 @@ export function createPrisma(databaseUrl: string, connectionLimit = 10): PrismaC
     connectionLimit,
     // Datas são sempre gravadas e lidas em UTC, qualquer que seja o fuso do servidor.
     timezone: "Z",
+    // Há hospedagem que ignora a collation pedida ao conectar. Sem isto, um LIKE com
+    // parâmetro falha com "Illegal mix of collations".
+    initSql: "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
     // O MySQL 8 usa caching_sha2_password, que sem TLS precisa buscar a chave pública.
     allowPublicKeyRetrieval: true,
   });
