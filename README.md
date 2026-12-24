@@ -188,12 +188,13 @@ DEMO=true                # só na demonstração
 - **`MIGRATE_ON_START`** existe para hospedagem sem terminal. Com terminal, dá para deixar desligado e rodar `npm run db:migrate`.
 - **`DEMO`** monta a barbearia fictícia e, na primeira atividade de cada dia, **apaga tudo e recria**. Assim, o que um visitante escreveu some no dia seguinte, sem tarefa agendada. Se existir um único usuário que não seja de demonstração, ele não mexe em nada. Nunca ligue no banco de um negócio real.
 - **Senha do banco:** símbolos como `@`, `#` e `/` precisam ser codificados na `DATABASE_URL`. Uma senha longa só com letras e números evita o problema.
+- **O build roda sozinho no fim da instalação** quando `NODE_ENV=production`. Se a hospedagem não oferecer o comando para escolher, deixe o campo vazio.
 - As ferramentas de build ficam em `dependencies` de propósito: há hospedagem que não instala `devDependencies`.
 
 ### Na Hostinger
 
 1. Em **Websites → Add website**, crie um site do tipo **Web app** no subdomínio e importe este repositório do GitHub.
-2. Use o framework **Other**, com o build e o arquivo inicial da tabela. Deixe a pasta de saída vazia.
+2. Use o framework **Other** e o arquivo inicial da tabela. Deixe a pasta de saída vazia. O campo de build pode ficar em **None**, desde que `NODE_ENV=production` esteja nas variáveis.
 3. Crie o banco em **Databases** e preencha as variáveis. No endereço do banco, use `127.0.0.1`, não `localhost`.
 4. Publique. A primeira abertura demora alguns segundos, enquanto as tabelas e a agenda são criadas.
 

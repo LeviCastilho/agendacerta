@@ -11,10 +11,10 @@
     "apps/*"
   ],
   "scripts": {
-    "postinstall": "npm run db:generate",
+    "postinstall": "node scripts/postinstall.js",
     "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w @agendacerta/api\" \"npm run dev -w @agendacerta/web\"",
     "start": "npm start -w @agendacerta/api",
-    "build": "node scripts/build.js",
+    "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
