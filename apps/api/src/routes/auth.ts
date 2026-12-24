@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import type { ApiErrorBody, SessionUser } from "../contracts";
+import { accounts } from "../../prisma/demo-data";
+import type { ApiErrorBody, DemoAccount, SessionUser } from "../contracts";
 import type { PrismaClient } from "../db";
 import { ApiError, forbidden, invalidField } from "../errors";
 import { hashPassword, verifyPassword } from "../password";
@@ -65,6 +66,23 @@ export function authRoutes(prisma: PrismaClient, session: Session): Router {
       professionalId: user.professionalId,
       isDemo: user.isDemo,
     } satisfies SessionUser);
+  });
+
+  /**
+   * Contas que a tela de login oferece em um clique. Só responde alguma coisa quando elas
+   * existem no banco como demonstração: em uma instalação de verdade a lista é vazia.
+   */
+  router.get("/auth/demo-accounts", async (_req, res) => {
+    const inUse = await prisma.user.findMany({
+      where: { isDemo: true, active: true },
+      select: { email: true },
+    });
+    const emails = new Set(inUse.map(({ email }) => email));
+    res.json(
+      accounts.flatMap(({ role, email, password }) =>
+        emails.has(email) ? [{ role, email, password }] : [],
+      ) satisfies DemoAccount[],
+    );
   });
 
   router.post("/auth/logout", (_req, res) => {

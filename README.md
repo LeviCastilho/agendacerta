@@ -75,6 +75,8 @@ npm run dev          # API e site juntos
 | Dono        | `dono@demo.example` | `demo-dono-agenda`      |
 | Funcionário | `caio@demo.example` | `demo-caio-agenda`      |
 
+A tela de login tem um botão para entrar em cada uma. Ele só aparece quando a conta existe no banco, então uma instalação de verdade, sem o `db:seed`, não mostra nenhum.
+
 Essas contas não podem trocar e-mail nem senha, e não podem mudar o WhatsApp do negócio. A regra está na API, não só na tela.
 
 ### Resetar a demonstração

@@ -35,6 +35,24 @@ const create = (cookie: string, data = {}) =>
     .set("cookie", cookie)
     .send(booking({ serviceId, professionalId: anaId, ...data }));
 
+describe("contas de demonstração na tela de login", () => {
+  const offered = async () => (await app.get("/api/auth/demo-accounts").expect(200)).body;
+
+  it("não oferece nada em uma instalação de verdade", async () => {
+    // Nem com o e-mail igual ao da demonstração: a conta é de alguém.
+    await createUser("OWNER", { email: "dono@demo.example" });
+    expect(await offered()).toEqual([]);
+  });
+
+  it("oferece só as que existem, estão ativas e têm senha pública", async () => {
+    await createUser("OWNER", { email: "dono@demo.example", isDemo: true });
+    await createUser("EMPLOYEE", { email: "caio@demo.example", isDemo: true, active: false });
+    expect(await offered()).toEqual([
+      { role: "OWNER", email: "dono@demo.example", password: expect.stringMatching(/^demo-/) },
+    ]);
+  });
+});
+
 describe("entrar e sair", () => {
   it("cria cookie que o JavaScript da página não lê", async () => {
     const { email } = await createUser("OWNER");

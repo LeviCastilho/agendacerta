@@ -135,7 +135,10 @@ describe("sessão", () => {
 describe("entrar", () => {
   it("senha errada não apaga o e-mail digitado", async () => {
     const message = "E-mail ou senha incorretos.";
-    mockApi({ "POST /auth/login": failure(401, { code: "INVALID_CREDENTIALS", message }) });
+    mockApi({
+      "GET /auth/demo-accounts": [],
+      "POST /auth/login": failure(401, { code: "INVALID_CREDENTIALS", message }),
+    });
     open([{ path: "/entrar", element: <LoginPage /> }], "/entrar");
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("E-mail"), "lia@teste.example");
@@ -143,5 +146,27 @@ describe("entrar", () => {
     await user.click(screen.getByRole("button", { name: "Entrar" }));
     expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>("E-mail").value).toBe("lia@teste.example");
+    // Sem contas de demonstração no banco, nada na tela fala em demonstração.
+    expect(screen.queryByText(/demonstração/i)).toBeNull();
+  });
+
+  it("na demonstração, um clique entra na conta do perfil escolhido", async () => {
+    const account = { role: "EMPLOYEE", email: "caio@demo.example", password: "publica" };
+    const calls = mockApi({
+      "GET /auth/demo-accounts": [
+        { ...account, role: "OWNER", email: "dono@demo.example" },
+        account,
+      ],
+      "POST /auth/login": { ...owner, role: "EMPLOYEE", isDemo: true },
+    });
+    const children = [{ path: "/painel", element: <p>Dentro do painel</p> }];
+    open([{ path: "/entrar", element: <LoginPage /> }, ...children], "/entrar");
+    await screen.findByRole("button", { name: /^Entrar como dono/ });
+    await userEvent.click(screen.getByRole("button", { name: /^Entrar como funcionário/ }));
+    await screen.findByText("Dentro do painel");
+    expect(calls.find(({ method }) => method === "POST")?.body).toEqual({
+      email: account.email,
+      password: account.password,
+    });
   });
 });
