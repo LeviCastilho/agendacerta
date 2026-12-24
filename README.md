@@ -107,6 +107,9 @@ Os testes da API usam um banco próprio (`agendacerta_test`) e nunca encostam no
 | `WEB_ORIGIN`          | Endereço do site, o único liberado no CORS | obrigatória |
 | `API_PORT`            | Porta da API                               | `4002`      |
 | `TRUST_PROXY`         | Quantos proxies existem na frente da API   | `0`         |
+| `MIGRATE_ON_START`    | Com `true`, cria as tabelas ao iniciar     | desligado   |
+| `DEMO`                | Com `true`, mantém a demonstração em dia   | desligado   |
+| `PORT`                | Porta dada pela hospedagem                 | `API_PORT`  |
 | `SHADOW_DATABASE_URL` | Banco auxiliar para criar migrations novas | só em dev   |
 
 ## Arquitetura
@@ -160,14 +163,41 @@ O banco guarda tudo em UTC. A conta do dia é feita em `America/Sao_Paulo`.
 
 ## Publicação
 
-1. `npm run build` gera o site em `apps/web/dist` e a API em `apps/api/dist`.
-2. Sirva o site como estático, com todas as rotas caindo no `index.html`.
-3. No mesmo domínio, encaminhe `/api/` para a API.
-4. Defina `NODE_ENV=production`, que liga o cookie seguro (exige HTTPS), e `TRUST_PROXY` com o número de proxies.
-5. Rode `npm run db:migrate` e `npm run db:seed`. Os dois usam dependências de desenvolvimento: no servidor, instale com `npm ci --include=dev`.
-6. Inicie com `npm start -w @agendacerta/api`.
+Em produção, a API também entrega o site. É uma aplicação só, em um endereço só, mais um banco MySQL ou MariaDB.
 
-As contas de demonstração são públicas: não use esse banco para dados reais. Para manter a agenda cheia, agende o `npm run db:seed` uma vez por dia.
+| O quê           | Valor                                 |
+| --------------- | ------------------------------------- |
+| Node            | 24                                    |
+| Instalação      | `npm ci`                              |
+| Build           | `npm run build`                       |
+| Arquivo inicial | `apps/api/dist/server.js`             |
+| Raiz do projeto | a raiz do repositório, não `apps/api` |
+
+Variáveis de ambiente:
+
+```bash
+NODE_ENV=production      # cookie seguro (exige HTTPS) e site servido pela API
+DATABASE_URL=mysql://usuario:senha@127.0.0.1:3306/banco
+JWT_SECRET=              # gere um só para produção
+WEB_ORIGIN=https://agenda.exemplo.com
+TRUST_PROXY=1            # quantos proxies existem na frente
+MIGRATE_ON_START=true    # cria as tabelas que faltam ao iniciar
+DEMO=true                # só na demonstração
+```
+
+- **`MIGRATE_ON_START`** existe para hospedagem sem terminal. Com terminal, dá para deixar desligado e rodar `npm run db:migrate`.
+- **`DEMO`** monta a barbearia fictícia e completa a agenda a cada dia, sem tarefa agendada. As senhas dela são públicas, então ele se recusa a mexer em um banco que já tenha usuários reais.
+- **Senha do banco:** símbolos como `@`, `#` e `/` precisam ser codificados na `DATABASE_URL`. Uma senha longa só com letras e números evita o problema.
+- As ferramentas de build ficam em `dependencies` de propósito: há hospedagem que não instala `devDependencies`.
+
+### Na Hostinger
+
+1. Em **Websites → Add website**, crie um site do tipo **Web app** no subdomínio e importe este repositório do GitHub.
+2. Use o framework **Other**, com o build e o arquivo inicial da tabela. Deixe a pasta de saída vazia.
+3. Crie o banco em **Databases** e preencha as variáveis. No endereço do banco, use `127.0.0.1`, não `localhost`.
+4. Publique. A primeira abertura demora alguns segundos, enquanto as tabelas e a agenda são criadas.
+
+Cada push na `main` publica de novo. Se a tela abrir com erro, o motivo está no log da aplicação.
 
 ## Fora do escopo
 

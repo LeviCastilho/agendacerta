@@ -105,7 +105,7 @@ export default function BookingPage() {
       </header>
 
       <main className="px-4 py-8 sm:px-8 lg:px-14 lg:py-14">
-        <div className="mx-auto grid max-w-xl gap-10">
+        <div className="mx-auto grid max-w-xl grid-cols-1 gap-10">
           {error && !service ? (
             <ErrorState
               error={error}
@@ -115,7 +115,7 @@ export default function BookingPage() {
               }}
             />
           ) : (
-            <ol className="grid border-l-2 border-ink">
+            <ol className="grid grid-cols-1 border-l-2 border-ink">
               <Step
                 title="Serviço"
                 question="O que vamos fazer?"
@@ -310,7 +310,7 @@ function Services({
     );
   }
   return (
-    <ul className="grid gap-2.5">
+    <ul className="grid grid-cols-1 gap-2.5">
       {services.map((service) => (
         <li key={service.id}>
           <button type="button" onClick={() => onChoose(service.id)} className={optionClass}>
@@ -340,7 +340,7 @@ function Professionals({
   onChoose: (id: number | typeof ANYONE) => void;
 }) {
   return (
-    <ul className="grid gap-2.5">
+    <ul className="grid grid-cols-1 gap-2.5">
       <li>
         <button type="button" onClick={() => onChoose(ANYONE)} className={optionClass}>
           <span className="flex-1">

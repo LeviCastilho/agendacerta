@@ -13,7 +13,7 @@ export function Comb({ minutes, className = "" }: { minutes: number; className?:
   return (
     <span
       aria-hidden="true"
-      className={`comb block max-w-full ${className}`}
+      className={`comb block max-w-full min-w-0 ${className}`}
       style={{ "--teeth": Math.max(1, Math.round(minutes / 5)) } as React.CSSProperties}
     />
   );

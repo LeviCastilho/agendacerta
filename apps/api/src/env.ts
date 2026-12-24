@@ -24,15 +24,25 @@ const databaseUrl = z
 
 const databaseSchema = z.object({ DATABASE_URL: databaseUrl });
 
+/** Só "true" liga. Assim "false" e "0" não ligam por engano. */
+const flag = z
+  .string()
+  .optional()
+  .transform((value) => value === "true");
+
 const envSchema = z.object({
   NODE_ENV: z.string().default("development"),
   DATABASE_URL: databaseUrl,
+  /** Definida por algumas hospedagens. Vale mais do que API_PORT. */
+  PORT: z.string().optional(),
   API_PORT: z.coerce.number().int().default(4002),
   WEB_ORIGIN: z.url("informe o endereço do site, como http://localhost:5176"),
   JWT_SECRET: z
     .string("gere um valor aleatório")
     .min(32, "use pelo menos 32 caracteres aleatórios"),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  MIGRATE_ON_START: flag,
+  DEMO: flag,
 });
 
 /** Lê e valida as variáveis de ambiente, com uma mensagem que diz o que corrigir. */

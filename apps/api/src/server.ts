@@ -2,24 +2,62 @@ import { createApp } from "./app";
 import { createPrisma } from "./db";
 import { readEnv } from "./env";
 import { logger } from "./logger";
+import { applyMigrations, builtWebDir, refreshDemo } from "./startup";
 
-const env = readEnv();
-const prisma = createPrisma(env.DATABASE_URL);
-const app = createApp({
-  prisma,
-  jwtSecret: env.JWT_SECRET,
-  webOrigin: env.WEB_ORIGIN,
-  secureCookie: env.NODE_ENV === "production",
-  trustProxy: env.TRUST_PROXY,
-});
+const HOUR = 3_600_000;
 
-const server = app.listen(env.API_PORT, () => {
-  logger.info(`API no ar em http://localhost:${env.API_PORT}`);
-});
+// Sem await fora de função: o servidor da Hostinger carrega este arquivo com
+// require(), que não aceita módulo com await no topo.
+async function start(): Promise<void> {
+  const env = readEnv();
+  const production = env.NODE_ENV === "production";
+  const prisma = createPrisma(env.DATABASE_URL);
 
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => {
-    server.close(() => void prisma.$disconnect());
-    server.closeIdleConnections();
+  if (env.MIGRATE_ON_START) {
+    // Se falhar, o site sobe mesmo assim e o motivo fica no log.
+    await applyMigrations(prisma, env.DATABASE_URL).catch((error: unknown) =>
+      logger.error("Não foi possível preparar o banco", { motivo: reason(error) }),
+    );
+  }
+
+  const app = createApp({
+    prisma,
+    jwtSecret: env.JWT_SECRET,
+    webOrigin: env.WEB_ORIGIN,
+    secureCookie: production,
+    trustProxy: env.TRUST_PROXY,
+    // Em desenvolvimento quem entrega o site é o Vite.
+    webDir: production ? builtWebDir() : undefined,
   });
+  const port = env.PORT ?? env.API_PORT;
+  const server = app.listen(port, (error) => {
+    if (error) throw error;
+    logger.info(`API no ar na porta ${port}`);
+  });
+
+  if (env.DEMO) {
+    const refresh = () =>
+      refreshDemo(env.DATABASE_URL).catch((error: unknown) =>
+        logger.error("Não foi possível atualizar a demonstração", { motivo: reason(error) }),
+      );
+    void refresh();
+    setInterval(refresh, HOUR).unref();
+  }
+
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => {
+      server.close(() => void prisma.$disconnect());
+      server.closeIdleConnections();
+    });
+  }
 }
+
+const reason = (error: unknown) => {
+  const { stderr, message } = error as Error & { stderr?: string };
+  return stderr?.trim() || message;
+};
+
+start().catch((error: unknown) => {
+  logger.error(reason(error));
+  process.exit(1);
+});

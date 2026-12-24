@@ -12,6 +12,7 @@ import { serviceRoutes } from "./routes/services";
 import { settingsRoutes } from "./routes/settings";
 import { userRoutes } from "./routes/users";
 import { createSession, requireOwner } from "./session";
+import { webRoutes } from "./web";
 
 export type AppOptions = {
   prisma: PrismaClient;
@@ -20,6 +21,8 @@ export type AppOptions = {
   secureCookie: boolean;
   /** Quantos proxies existem na frente da API, para o limite por IP enxergar o visitante. */
   trustProxy: number;
+  /** Pasta do site gerado. Sem ela, a aplicação responde só a API. */
+  webDir?: string;
   /** Os testes param o relógio para conferir prazos. */
   now?: () => Date;
   limits?: PublicLimits;
@@ -38,6 +41,11 @@ export function createApp(options: AppOptions): express.Express {
   app.use(cors({ origin: options.webOrigin, credentials: true }));
   app.use(express.json({ limit: "50kb" }));
   app.use(cookieParser());
+
+  if (options.webDir) {
+    const web = webRoutes(options.webDir);
+    app.use((req, res, next) => (/^\/api(\/|$)/.test(req.path) ? next() : web(req, res, next)));
+  }
 
   app.use("/api/public", publicRoutes(prisma, now, limits));
   app.use("/api", authRoutes(prisma, session));

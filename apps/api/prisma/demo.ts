@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { hashToken, newCode, newToken } from "../src/codes";
 import type { AppointmentStatus } from "../src/contracts";
 import type { Prisma, PrismaClient } from "../src/db";
@@ -177,6 +178,8 @@ async function fillAgenda(prisma: PrismaClient, now: Date) {
 
   const drafts: Draft[] = [];
   for (let index = 0; index < total; index++) {
+    // São segundos de conta. Na demonstração publicada, o site responde entre um dia e outro.
+    await nextTurn();
     const date = addDays(first, index);
     // Uma fila só para a barbearia: ninguém corta o cabelo duas vezes no mesmo dia.
     const adults = queue(demo.customers, date, 45);
