@@ -188,7 +188,7 @@ DEMO=true                # só na demonstração
 ```
 
 - **`MIGRATE_ON_START`** existe para hospedagem sem terminal. Com terminal, dá para deixar desligado e rodar `npm run db:migrate`.
-- **`DEMO`** monta a barbearia fictícia e, na primeira atividade de cada dia, **apaga tudo e recria**. Assim, o que um visitante escreveu some no dia seguinte, sem tarefa agendada. Se existir um único usuário que não seja de demonstração, ele não mexe em nada. Nunca ligue no banco de um negócio real.
+- **`DEMO`** monta a barbearia fictícia e, uma vez por dia, **apaga tudo e recria**. Isso acontece quando a aplicação liga ou, se ela já estiver ligada, em até uma hora depois da meia-noite. Assim, o que um visitante escreveu some no dia seguinte, sem tarefa agendada. Se existir um único usuário que não seja de demonstração, ele não mexe em nada. Nunca ligue no banco de um negócio real.
 - **Senha do banco:** símbolos como `@`, `#` e `/` precisam ser codificados na `DATABASE_URL`. Uma senha longa só com letras e números evita o problema.
 - **O build roda sozinho no fim da instalação** quando `NODE_ENV=production`. Se a hospedagem não oferecer o comando para escolher, deixe o campo vazio.
 - As ferramentas de build ficam em `dependencies` de propósito: há hospedagem que não instala `devDependencies`.
