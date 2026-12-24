@@ -6,6 +6,8 @@ Agendamento para barbearia, salão ou clínica pequena: o cliente marca sozinho 
 
 > Projeto de portfólio. A Barbearia Régua, a equipe e os clientes são fictícios.
 
+**Quer testar?** Os e-mails e senhas de cada perfil estão em [Contas de demonstração](#contas-de-demonstração).
+
 ## O problema
 
 Marcar horário por mensagem depende de alguém parar, olhar a agenda, responder e anotar. No meio do movimento, dois clientes ficam com o mesmo horário ou a cadeira fica vazia porque ninguém respondeu a tempo.
