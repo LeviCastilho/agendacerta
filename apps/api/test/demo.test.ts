@@ -12,16 +12,19 @@ describe("reset da demonstração", () => {
   });
 });
 
-describe("seed", () => {
+/** O exemplo tem meses de movimento, então criar tudo leva alguns segundos. */
+const SEED_TIMEOUT = 90_000;
+
+describe("seed", { timeout: SEED_TIMEOUT }, () => {
   const now = new Date();
   beforeAll(async () => {
     await cleanDatabase();
     await seedDemo(prisma, now);
-  });
+  }, SEED_TIMEOUT);
 
-  it("cria 3 profissionais, 6 serviços e agenda cheia dos dois lados de hoje", async () => {
-    expect(await prisma.professional.count()).toBe(3);
-    expect(await prisma.service.count()).toBe(6);
+  it("cria 5 profissionais, 9 serviços e agenda cheia dos dois lados de hoje", async () => {
+    expect(await prisma.professional.count()).toBe(5);
+    expect(await prisma.service.count()).toBe(9);
     expect(await prisma.appointment.count({ where: { startsAt: { lt: now } } })).toBeGreaterThan(
       50,
     );

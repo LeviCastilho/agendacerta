@@ -7,8 +7,10 @@ import { freeStartsOf, loadAgenda, type LoadedAgenda } from "../src/schedule";
 import { addDays, addMinutes, instantAt, localDate } from "../src/time";
 import * as demo from "./demo-data";
 
-const DAYS_BEFORE = 14;
-const DAYS_AFTER = 10;
+const DAYS_BEFORE = 90;
+const DAYS_AFTER = 21;
+/** Uma barbearia cheia grava milhares de linhas, e o MySQL limita os valores por comando. */
+const BATCH = 1_000;
 
 /**
  * Monta a barbearia de demonstração em volta da data atual.
@@ -52,12 +54,25 @@ async function createCatalog(prisma: PrismaClient, now: Date) {
   await createTimeOff(prisma, now);
 }
 
-/** Uma folga e um bloqueio, para a agenda mostrar os dois casos. */
+/** Os feriados, uma folga e um bloqueio, para a agenda mostrar os três casos. */
 async function createTimeOff(prisma: PrismaClient, now: Date) {
   const today = localDate(now);
-  const [first, second] = await prisma.professional.findMany({ orderBy: { id: "asc" }, take: 2 });
+  const team = await prisma.professional.findMany({ orderBy: { id: "asc" } });
+  const [first, second] = team;
+  const closed = Array.from({ length: DAYS_BEFORE + DAYS_AFTER + 1 }, (_, index) =>
+    addDays(today, index - DAYS_BEFORE),
+  ).filter((date) => demo.holidays.includes(date.slice(5)));
   await prisma.timeOff.createMany({
     data: [
+      ...closed.flatMap((date) =>
+        team.map(({ id }) => ({
+          professionalId: id,
+          kind: "DAY_OFF" as const,
+          reason: "Feriado",
+          startsAt: instantAt(date, 0),
+          endsAt: instantAt(addDays(date, 1), 0),
+        })),
+      ),
       {
         professionalId: second!.id,
         kind: "DAY_OFF",
@@ -153,33 +168,56 @@ async function fillAgenda(prisma: PrismaClient, now: Date) {
     days: total,
   });
 
+  // Inclui os cancelados, que a conta de horário livre ignora: o dia deles já foi montado.
+  const existing = await prisma.appointment.findMany({
+    where: { startsAt: { gte: instantAt(first, 0) } },
+    select: { professionalId: true, startsAt: true },
+  });
+  const filled = new Set(existing.map((row) => `${localDate(row.startsAt)}/${row.professionalId}`));
+
   const drafts: Draft[] = [];
   for (let index = 0; index < total; index++) {
     const date = addDays(first, index);
     // Uma fila só para a barbearia: ninguém corta o cabelo duas vezes no mesmo dia.
-    const adults = queue(demo.customers, date);
-    const parents = queue(demo.parents, date);
+    const adults = queue(demo.customers, date, 45);
+    const parents = queue(demo.parents, date, 6);
     for (const professional of professionals) {
+      if (filled.has(`${date}/${professional.id}`)) continue;
       const actor = professional.user ?? owner;
       const nextCustomer = (service: string) => (service === CHILD_CUT ? parents() : adults());
       drafts.push(...draftDay(agenda, professional, actor, date, now, nextCustomer));
     }
   }
 
-  await prisma.appointment.createMany({ data: drafts.map(({ logs: _logs, ...data }) => data) });
+  for (const batch of batches(drafts)) {
+    await prisma.appointment.createMany({ data: batch.map(({ logs: _logs, ...data }) => data) });
+  }
   const saved = await prisma.appointment.findMany({
     where: { code: { in: drafts.map(({ code }) => code) } },
     select: { id: true, code: true },
   });
   const idByCode = new Map(saved.map(({ id, code }) => [code, id]));
-  await prisma.auditLog.createMany({
-    data: drafts
-      .flatMap(({ code, logs }) =>
-        logs.map((log) => ({ ...log, appointmentId: idByCode.get(code)! })),
-      )
-      // O histórico é lido por id, então precisa entrar em ordem de data.
-      .sort((a, b) => +(a.createdAt as Date) - +(b.createdAt as Date)),
-  });
+  const logs = drafts
+    .flatMap(({ code, logs }) =>
+      logs.map((log) => ({ ...log, appointmentId: idByCode.get(code)! })),
+    )
+    // O histórico é lido por id, então precisa entrar em ordem de data.
+    .sort((a, b) => +(a.createdAt as Date) - +(b.createdAt as Date));
+  for (const data of batches(logs)) await prisma.auditLog.createMany({ data });
+}
+
+function batches<T>(rows: T[]): T[][] {
+  return Array.from({ length: Math.ceil(rows.length / BATCH) }, (_, index) =>
+    rows.slice(index * BATCH, (index + 1) * BATCH),
+  );
+}
+
+/** Chance de um horário ficar vago: começo de semana é fraco, e o futuro ainda vai encher. */
+function idleChance(date: string, now: Date): number {
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+  const quiet = [0.1, 0.35, 0.35, 0.25, 0.15, 0.05, 0.05][weekday]!;
+  const daysAhead = (Date.parse(date) - Date.parse(localDate(now))) / 86_400_000;
+  return Math.min(0.85, quiet + Math.max(0, daysAhead) * 0.05);
 }
 
 type SeedProfessional = Prisma.ProfessionalGetPayload<{
@@ -195,17 +233,12 @@ function draftDay(
   nextCustomer: (service: string) => string,
 ): Draft[] {
   const dayStart = instantAt(date, 0);
-  const dayEnd = instantAt(date, 1440);
-  const alreadyBooked = agenda.appointments.some(
-    ({ professionalId, startsAt }) =>
-      professionalId === professional.id && startsAt >= dayStart && startsAt < dayEnd,
-  );
-  if (alreadyBooked) return [];
 
   // Sorteio repetível: o mesmo dia e o mesmo profissional dão sempre a mesma agenda.
   const random = randomFrom(`${date}/${professional.id}`);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
   const window = { earliest: dayStart, lastDate: date };
+  const idle = idleChance(date, now);
 
   const drafts: Draft[] = [];
   let from = dayStart;
@@ -215,18 +248,22 @@ function draftDay(
       (start) => start >= from,
     );
     if (!startsAt) return drafts;
+    if (random() < idle) {
+      from = addMinutes(startsAt, 30);
+      continue;
+    }
 
     const endsAt = addMinutes(startsAt, service.durationMinutes);
     const busyUntil = addMinutes(endsAt, service.cleanupMinutes);
     const status = pickStatus(startsAt, endsAt, now, random());
     const customerName = nextCustomer(service.name);
     const createdAt = new Date(
-      Math.min(+now - 60_000 * (5 + random() * 600), +startsAt - 3_600_000 * (4 + random() * 90)),
+      Math.min(+now - 60_000 * (5 + random() * 4_300), +startsAt - 3_600_000 * (4 + random() * 90)),
     );
     const byStaff = random() < 0.25;
 
     drafts.push({
-      code: newCode(),
+      code: uniqueCode(),
       cancelTokenHash: hashToken(newToken()),
       professionalId: professional.id,
       serviceId: service.id,
@@ -312,13 +349,25 @@ function draftLogs(input: LogInput): Prisma.AuditLogCreateManyInput[] {
 
 const CHILD_CUT = demo.services.find(({ key }) => key === "infantil")!.name;
 
-/** Nomes em ordem sorteada pela data, um de cada vez. */
-function queue(names: readonly string[], date: string): () => string {
-  const random = randomFrom(`fila/${date}`);
+const usedCodes = new Set<string>();
+/** Com milhares de códigos no mesmo lote, uma repetição deixa de ser improvável. */
+function uniqueCode(): string {
+  const code = newCode();
+  if (usedCodes.has(code)) return uniqueCode();
+  usedCodes.add(code);
+  return code;
+}
+
+/**
+ * A fila anda `perDay` nomes por dia, sempre na mesma ordem. Assim cada cliente
+ * volta depois de algumas semanas, e não no dia seguinte.
+ */
+function queue(names: readonly string[], date: string, perDay: number): () => string {
+  const random = randomFrom("fila");
   const order = names
     .map((name) => ({ name, position: random() }))
     .sort((a, b) => a.position - b.position);
-  let next = 0;
+  let next = (Date.parse(date) / 86_400_000) * perDay;
   return () => order[next++ % order.length]!.name;
 }
 

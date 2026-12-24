@@ -147,25 +147,27 @@ function Block({
   onOpen: () => void;
 }) {
   const { startMinute, endMinute, busyUntilMinute, status, customerName, service } = appointment;
+  const duration = endMinute - startMinute;
+  // Abaixo de 30 minutos só cabe uma linha: o serviço vai ao lado do nome.
+  const oneLine = duration < 30;
   return (
     <li>
       <button
         type="button"
         onClick={onOpen}
-        className={`absolute inset-x-1.5 flex flex-col overflow-hidden rounded-md border px-2.5 py-1 text-left text-sm leading-snug transition-shadow hover:shadow-[0_2px_10px_rgb(20_33_28/0.2)] ${STATUS_COLOR[status]}`}
+        className={`absolute inset-x-1.5 flex flex-col overflow-hidden rounded-md border px-2.5 text-left text-sm leading-snug transition-shadow hover:shadow-[0_2px_10px_rgb(20_33_28/0.2)] ${oneLine ? "justify-center" : "py-1"} ${STATUS_COLOR[status]}`}
         style={{ top: y(startMinute) + 1, height: y(endMinute) - y(startMinute) - 1 }}
       >
         <span className="flex w-full items-baseline justify-between gap-3">
           <span className="min-w-0 truncate">
             <span className="font-bold tabular-nums">{timeOf(startMinute)}</span>{" "}
             <span className="font-semibold">{customerName}</span>
+            {oneLine && `, ${service.name}`}
           </span>
           <StatusLabel status={status} compact className="shrink-0 text-xs font-semibold" />
         </span>
-        <span className="w-full truncate">{service.name}</span>
-        {endMinute - startMinute >= 45 && (
-          <span className="w-full truncate">{formatDuration(endMinute - startMinute)}</span>
-        )}
+        {!oneLine && <span className="w-full truncate">{service.name}</span>}
+        {duration >= 45 && <span className="w-full truncate">{formatDuration(duration)}</span>}
       </button>
       <span
         aria-hidden="true"

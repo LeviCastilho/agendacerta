@@ -2,7 +2,7 @@
 
 Agendamento para barbearia, salão ou clínica pequena: o cliente marca sozinho pela página pública e a equipe cuida da agenda no painel.
 
-![Painel do AgendaCerta com a agenda do dia de três profissionais](docs/agenda.webp)
+![Painel do AgendaCerta com a agenda do dia por profissional](docs/agenda.webp)
 
 > Projeto de portfólio. A Barbearia Régua, a equipe e os clientes são fictícios.
 
